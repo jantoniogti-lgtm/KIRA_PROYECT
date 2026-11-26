@@ -15,6 +15,16 @@
 .service-combo{color:#ffbd70;background:rgba(225,139,45,.15);border-color:rgba(245,166,75,.35)}
 .service-none{color:#aab3c0;background:#252b35;border-color:#39414e}
 .service-pills{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+
+.client-name-link{background:none;border:0;padding:0;color:#f5f7fb;font:inherit;font-weight:800;text-align:left;cursor:pointer;text-decoration:underline;text-decoration-color:#657080;text-underline-offset:3px}
+.client-name-link:hover{color:var(--orange);text-decoration-color:var(--orange)}
+.view-section{border:1px solid var(--line);border-radius:10px;padding:13px;margin:12px 0}
+.view-section h3{margin:0 0 10px;font-size:14px}
+.view-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.view-field{background:#10141b;border-radius:8px;padding:10px;min-width:0}
+.view-field small{display:block;color:var(--muted);font-size:10px;margin-bottom:5px}
+.view-field b{display:block;overflow-wrap:anywhere;font-size:13px}
+@media(max-width:620px){.view-grid{grid-template-columns:1fr}}
 </style></head>
 <body>
 <div class="shell" id="app">
@@ -29,7 +39,7 @@
 <button data-page="finance" onclick="go('finance',this)"><span class="ico">€</span> Finanzas</button>
 <button data-page="credits" onclick="go('credits',this)"><span class="ico">◈</span> Créditos y compras</button>
 <button data-page="settings" onclick="go('settings',this)"><span class="ico">⚙</span> Configuración</button>
-</nav></div><div class="sidefoot">NEXORA · Gestión de clientes<br>Versión V12 · Etiquetas de servicios por color</div></aside>
+</nav></div><div class="sidefoot">NEXORA · Gestión de clientes<br>Versión V13 · Ficha de cliente de solo lectura</div></aside>
 <main class="main"><header class="top"><div><div class="eyebrow">CENTRO DE CONTROL</div><h1 id="pageTitle">Dashboard</h1></div><div class="topright"><span class="pill" id="today"></span><div class="avatar">N</div></div></header>
 <div class="notice">Modo inicial de demostración: los datos se guardan en este navegador. La conexión a tu nuevo Firebase se configura en el siguiente paso.</div>
 <section class="page active" id="page-dashboard">
@@ -104,6 +114,7 @@
 <div class="field full"><label>Estado general</label><select id="cStatus"><option value="Activo">Activo</option><option value="Pendiente">Pendiente</option><option value="Caducado">Caducado</option></select></div>
 <div class="field full"><label>Observaciones</label><input id="cNotes" placeholder="Notas internas"></div></div>
 <div class="modalactions"><button class="btn secondary" onclick="closeModal('clientModal')">Cancelar</button><button class="btn" onclick="saveClient()">Guardar cliente</button></div></div></div>
+<div class="modalback" id="clientViewModal"><div class="modal"><div class="panelhead"><h2>Ficha del cliente</h2><button class="btn secondary small" onclick="closeModal('clientViewModal')">Cerrar</button></div><div id="clientViewContent"></div><div class="modalactions"><button class="btn secondary" onclick="closeModal('clientViewModal')">Cerrar</button></div></div></div>
 <div class="modalback" id="moveModal"><div class="modal"><h2>Registrar movimiento</h2><div class="formgrid"><div class="field"><label>Tipo</label><select id="mvType"><option value="income">Ingreso / cobro</option><option value="expense">Gasto / compra</option></select></div><div class="field"><label>Importe (€)</label><input id="mvAmount" type="number" min="0" step=".01"></div><div class="field full"><label>Concepto</label><input id="mvConcept" placeholder="Ej. Renovación cliente"></div><div class="field full"><label>Fecha</label><input id="mvDate" type="date"></div></div><div class="modalactions"><button class="btn secondary" onclick="closeModal('moveModal')">Cancelar</button><button class="btn" onclick="saveMovement()">Guardar movimiento</button></div></div></div>
 <div class="modalback" id="renewModal"><div class="modal"><h2>Registrar renovación</h2><input type="hidden" id="renewClientId"><div class="formgrid"><div class="field full"><label>Cliente</label><input id="renewClientName" disabled></div><div class="field"><label>Servicio a renovar</label><select id="renewService" onchange="prepareRenewal()"><option value="iptv">IPTV</option><option value="plex">PLEX</option></select></div><div class="field"><label>Duración</label><select id="renewMonths" onchange="prepareRenewal()"><option value="1">1 mes</option><option value="3">3 meses</option><option value="6">6 meses</option><option value="12" selected>12 meses</option></select></div><div class="field"><label>Nuevo vencimiento *</label><input id="renewExpiry" type="date"></div><div class="field"><label>Importe cobrado (€) *</label><input id="renewAmount" type="number" min="0" step=".01"></div><div class="field full"><label>Concepto</label><input id="renewConcept" placeholder="Renovación de servicio"></div></div><div class="modalactions"><button class="btn secondary" onclick="closeModal('renewModal')">Cancelar</button><button class="btn" onclick="saveRenewal()">Confirmar renovación</button></div></div></div>
 <div class="toast" id="toast"></div>
@@ -232,6 +243,32 @@ let ip=serviceInfo(c||{},'iptv'),pl=serviceInfo(c||{},'plex');$('hasIptv').check
 $('iptvUser').value=ip?.user||'';$('iptvPass').value=ip?.pass||'';$('iptvMonths').value=String(ip?.months||12);$('iptvExpiry').value=ip?.expiry||addMonths($('cStart').value,$('iptvMonths').value);
 $('plexUser').value=pl?.user||'';$('plexPass').value=pl?.pass||'';$('plexMonths').value=String(pl?.months||12);$('plexExpiry').value=pl?.expiry||addMonths($('cStart').value,$('plexMonths').value);
 $('clientModal').classList.add('show')}
+
+function viewClient(id){
+  const c=data.clients.find(x=>String(x.id)===String(id));
+  if(!c)return;
+  const ip=serviceInfo(c,'iptv'),pl=serviceInfo(c,'plex');
+  const field=(label,value)=>`<div class="view-field"><small>${label}</small><b>${esc(value===undefined||value===null||value===''?'—':String(value))}</b></div>`;
+  const serviceBlock=(name,info)=>{
+    if(!info)return '';
+    return `<div class="view-section"><h3>${name}</h3><div class="view-grid">
+      ${field('Usuario',info.user)}${field('Contraseña',info.pass)}
+      ${field('Duración',(info.months||12)+' meses')}${field('Caducidad',info.expiry?fmt(info.expiry):'Sin fecha')}
+    </div></div>`;
+  };
+  $('clientViewContent').innerHTML=`
+    <div class="view-section"><h3>Datos generales</h3><div class="view-grid">
+      ${field('Nombre',c.name)}${field('Teléfono',c.phone)}
+      ${field('Fecha de alta',c.start?fmt(c.start):'—')}${field('Precio registrado',money(c.price))}
+      ${field('Paquete',clientPackage(c)==='COMBINADO'?'IPTV + PLEX':clientPackage(c))}${field('Estado',status(c))}
+      ${field('Observaciones',c.notes)}
+    </div></div>
+    ${serviceBlock('IPTV · MAXPLAYER',ip)}
+    ${serviceBlock('PLEX',pl)}
+    <p class="muted" style="font-size:11px">Vista de solo lectura. Para cambiar información utiliza el botón Editar de la lista de clientes.</p>`;
+  $('clientViewModal').classList.add('show');
+}
+
 function closeModal(id){$(id).classList.remove('show')}
 $('cStart').addEventListener('change',()=>{if($('hasIptv').checked)setExpiryFromDuration('iptv');if($('hasPlex').checked)setExpiryFromDuration('plex')});$('iptvMonths').addEventListener('change',()=>setExpiryFromDuration('iptv'));$('plexMonths').addEventListener('change',()=>setExpiryFromDuration('plex'));
 function saveClient(){let name=$('cName').value.trim(),hasI=$('hasIptv').checked,hasP=$('hasPlex').checked;if(!name){alert('Indica el nombre del cliente.');return}if(!hasI&&!hasP){alert('Selecciona al menos un servicio: IPTV, PLEX o ambos.');return}let id=$('editId').value||String(Date.now()),start=$('cStart').value||new Date().toISOString().slice(0,10);if(hasI&&!$('iptvExpiry').value)setExpiryFromDuration('iptv');if(hasP&&!$('plexExpiry').value)setExpiryFromDuration('plex');let iptv=hasI?{enabled:true,user:$('iptvUser').value.trim(),pass:$('iptvPass').value,months:Number($('iptvMonths').value),expiry:$('iptvExpiry').value}:null,plex=hasP?{enabled:true,user:$('plexUser').value.trim(),pass:$('plexPass').value,months:Number($('plexMonths').value),expiry:$('plexExpiry').value}:null;if((hasI&&!iptv.expiry)||(hasP&&!plex.expiry)){alert('Comprueba las fechas de caducidad de los servicios seleccionados.');return}let service=hasI&&hasP?'COMBINADO':hasI?'IPTV':'PLEX',expiries=[iptv?.expiry,plex?.expiry].filter(Boolean).sort(),c={id,name,phone:$('cPhone').value.trim(),service,price:Number($('cPrice').value||0),start,expiry:expiries[0],iptv,plex,status:$('cStatus').value,notes:$('cNotes').value.trim()};let i=data.clients.findIndex(x=>x.id===id);if(i>=0)data.clients[i]=c;else{data.clients.unshift(c);addServiceLedger(c,service,c.price,start)}if(c.price>0&&!data.movements.some(m=>m.clientId===id&&m.type==='income'))data.movements.unshift({id:String(Date.now()+1),date:start,concept:'Alta · '+c.name+' · '+service,type:'income',amount:c.price,clientId:id});persist();closeModal('clientModal');toast('Cliente guardado correctamente')}
@@ -257,7 +294,7 @@ function renderClients(){
     if(sort==='service')return clientPackage(a).localeCompare(clientPackage(b),'es')||a.name.localeCompare(b.name,'es');
     return a.name.localeCompare(b.name,'es',{sensitivity:'base'});
   });
-  $('clientRows').innerHTML=arr.map(c=>{let ex=clientExpirySummary(c);return `<tr><td><b>${esc(c.name)}</b></td><td>${esc(c.phone||'—')}</td><td><div class="service-pills">${servicePills(c)}</div></td><td>${money(c.price)}</td><td>${ex}</td><td>${badge(status(c))}</td><td><div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn secondary small" onclick="openClient('${c.id}')">Editar</button><button class="btn danger small" onclick="deleteClient('${c.id}')">Eliminar</button></div></td></tr>`}).join('')||'<tr><td colspan="7" class="empty">No hay clientes para este filtro.</td></tr>';
+  $('clientRows').innerHTML=arr.map(c=>{let ex=clientExpirySummary(c);return `<tr><td><button class="client-name-link" onclick="viewClient('${c.id}')">${esc(c.name)}</button></td><td>${esc(c.phone||'—')}</td><td><div class="service-pills">${servicePills(c)}</div></td><td>${money(c.price)}</td><td>${ex}</td><td>${badge(status(c))}</td><td><div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn secondary small" onclick="openClient('${c.id}')">Editar</button><button class="btn danger small" onclick="deleteClient('${c.id}')">Eliminar</button></div></td></tr>`}).join('')||'<tr><td colspan="7" class="empty">No hay clientes para este filtro.</td></tr>';
 }
 function renderRenewals(){
   let filter=$('renewServiceFilter')?.value||'ALL';
@@ -373,7 +410,7 @@ function renderProfit(){
   note.textContent=unassigned.length?'Hay ingresos registrados sin asignar a un cliente/servicio; se incluyen en el total cobrado, pero no en el desglose IPTV/PLEX.':'Los ingresos del resumen proceden de los cobros reales registrados en Finanzas.';
 }
 
-function renderAll(){renderCreditPurchases();let active=data.clients.filter(c=>status(c)==='Activo').length,renew=data.clients.reduce((n,c)=>n+clientExpiries(c).filter(x=>days(x.info.expiry)>=0&&days(x.info.expiry)<=30).length,0),inc=data.movements.filter(m=>m.type==='income').reduce((a,m)=>a+Number(m.amount),0);$('mClients').textContent=data.clients.length;$('mActive').textContent=active;$('mRenew').textContent=renew;$('mIncome').textContent=money(inc);$('recentRows').innerHTML=data.clients.slice(0,5).map(c=>`<tr><td><b>${esc(c.name)}</b></td><td><div class="service-pills">${servicePills(c)}</div></td><td>${clientExpirySummary(c)}</td><td>${badge(status(c))}</td></tr>`).join('')||'<tr><td colspan="4" class="empty">Todavía no hay clientes registrados.</td></tr>';renderClients();let serviceRows=data.clients.flatMap(c=>clientExpiries(c).map(x=>({c,key:x.key,info:x.info}))).sort((a,b)=>String(a.info.expiry||'').localeCompare(String(b.info.expiry||'')));renderRenewals();renderServiceProfit();
+function renderAll(){renderCreditPurchases();let active=data.clients.filter(c=>status(c)==='Activo').length,renew=data.clients.reduce((n,c)=>n+clientExpiries(c).filter(x=>days(x.info.expiry)>=0&&days(x.info.expiry)<=30).length,0),inc=data.movements.filter(m=>m.type==='income').reduce((a,m)=>a+Number(m.amount),0);$('mClients').textContent=data.clients.length;$('mActive').textContent=active;$('mRenew').textContent=renew;$('mIncome').textContent=money(inc);$('recentRows').innerHTML=data.clients.slice(0,5).map(c=>`<tr><td><button class="client-name-link" onclick="viewClient('${c.id}')">${esc(c.name)}</button></td><td><div class="service-pills">${servicePills(c)}</div></td><td>${clientExpirySummary(c)}</td><td>${badge(status(c))}</td></tr>`).join('')||'<tr><td colspan="4" class="empty">Todavía no hay clientes registrados.</td></tr>';renderClients();let serviceRows=data.clients.flatMap(c=>clientExpiries(c).map(x=>({c,key:x.key,info:x.info}))).sort((a,b)=>String(a.info.expiry||'').localeCompare(String(b.info.expiry||'')));renderRenewals();renderServiceProfit();
 let alertRows=serviceRows.filter(x=>[30,15,7,1,0].includes(days(x.info.expiry))||days(x.info.expiry)<0);$('expiryAlerts').innerHTML=alertRows.map(x=>{let d=days(x.info.expiry),label=d<0?'Caducado':d===0?'Vence hoy':`Vence en ${d} día${d===1?'':'s'}`;return `<button onclick="openRenewal('${x.c.id}','${x.key}')"><span>⚠</span><b>${esc(x.c.name)}</b><small style="display:block;color:#aeb6c3">${label} · ${x.key.toUpperCase()}</small></button>`}).join('')||'<div class="empty" style="grid-column:1/-1">No hay vencimientos en los días de alerta.</div>';$('renewCount').textContent=renew+' próximos 30 días';let ip=data.clients.filter(c=>!!serviceInfo(c,'iptv')).length,pl=data.clients.filter(c=>!!serviceInfo(c,'plex')).length;$('iptvCount').textContent=ip;$('plexCount').textContent=pl;$('serviceBars').innerHTML=[['IPTV',ip],['PLEX',pl],['COMBINADO',data.clients.filter(c=>c.service==='COMBINADO').length]].map(([n,v])=>`<div class="barrow"><div class="barlabel">${n}</div><div class="barbg"><div class="barfill" style="width:${data.clients.length?100*v/data.clients.length:0}%"></div></div><div class="barval">${v}</div></div>`).join('');$('priceSummary').innerHTML=Object.entries(prices).map(([k,v])=>`<div class="barrow"><div class="barlabel">${k}</div><div class="barval">${money(v)}</div></div>`).join('');let ex=data.movements.filter(m=>m.type==='expense').reduce((a,m)=>a+Number(m.amount),0);$('fIncome').textContent=money(inc);$('fExpenses').textContent=money(ex);$('fBalance').textContent=money(inc-ex);$('fCount').textContent=data.movements.length;$('financeRows').innerHTML=[...data.movements].sort((a,b)=>b.date.localeCompare(a.date)).map(m=>`<tr><td>${fmt(m.date)}</td><td>${esc(m.concept)}</td><td>${m.type==='income'?'<span class="status activeStatus">INGRESO</span>':'<span class="status expired">GASTO</span>'}</td><td>${money(m.amount)}</td></tr>`).join('')||'<tr><td colspan="4" class="empty">No hay movimientos registrados.</td></tr>';renderProfit()}
 function openRenewal(id,key){let c=data.clients.find(x=>x.id===id);if(!c)return;let ip=serviceInfo(c,'iptv'),pl=serviceInfo(c,'plex');$('renewClientId').value=id;$('renewClientName').value=c.name;$('renewService').innerHTML=(ip?'<option value="iptv">IPTV</option>':'')+(pl?'<option value="plex">PLEX</option>':'');$('renewService').value=key||(ip?'iptv':'plex');$('renewMonths').value='12';prepareRenewal();$('renewModal').classList.add('show')}
 function prepareRenewal(){let c=data.clients.find(x=>x.id===$('renewClientId').value),key=$('renewService').value,info=serviceInfo(c||{},key),base=info?.expiry&&days(info.expiry)>=0?info.expiry:new Date().toISOString().slice(0,10);$('renewExpiry').value=addMonths(base,$('renewMonths').value);$('renewAmount').value=c?.price||prices[key==='iptv'?'IPTV':'PLEX']||0;$('renewConcept').value='Renovación '+key.toUpperCase()+' · '+(c?.name||'')}
